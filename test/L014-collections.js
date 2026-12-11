@@ -49,3 +49,28 @@ test('trailing commas, indexing a collection, mixed braces refuse', () => {
     assert.throws(() => rego({ query }), (err) => err.code === 'rego_parse_error');
   }
 });
+
+test('variables bind before use, wherever the ref stands', () => {
+  assert.deepEqual(bindings('x := [i, data.a[i]]'), [{ i: 0, x: [0, 10] }, { i: 1, x: [1, 20] }]);
+  assert.deepEqual(bindings('x := {i: data.a[i]}'), [{ i: 0, x: { 0: 10 } }, { i: 1, x: { 1: 20 } }]);
+  assert.deepEqual(bindings('x := [[j, k], {data.a[j]: k}, {data.b[k]: j}]', { data: '{"a":[10,20],"b":{"x":1}}' }),
+    [{ j: 0, k: 'x', x: [[0, 'x'], { 10: 'x' }, { 1: 0 }] },
+      { j: 1, k: 'x', x: [[1, 'x'], { 20: 'x' }, { 1: 1 }] }]);
+});
+
+test('one object entry per key, the overwritten entry unevaluated', () => {
+  assert.deepEqual(bindings('x := {"a": input.missing, "a": 2}'), [{ x: { a: 2 } }]);
+  assert.deepEqual(bindings('x := {"a": data.a[i], "a": 2}'), [{ x: { a: 2 } }]);
+  assert.deepEqual(bindings('{"a": x, "a": y} = {"a": 1}'), [{ y: 1 }]);
+  assert.deepEqual(bindings('x := {data.a[0]: 1, 10: 2}'), [{ x: { 10: 1 } }]);
+  assert.deepEqual(bindings('x := {10: 2, data.a[0]: 1}'), [{ x: { 10: 1 } }]);
+});
+
+test('set() takes no space, a comprehension pipe hands over', () => {
+  for (const query of ['x := set ()', 'x := [set ()]']) {
+    assert.throws(() => rego({ query }), (err) => err.code === 'rego_parse_error');
+  }
+  for (const query of ['x := [v | v := 1]', 'x := {v | v := 1}', 'x := {k: v | k := "a"; v := 1}']) {
+    assert.throws(() => rego({ query }), (err) => err.code === 'rego_parse_error');
+  }
+});
